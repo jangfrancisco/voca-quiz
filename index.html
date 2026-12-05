@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>내 단어 암기장</title>
+  <style>
+    body { font-family: 'Malgun Gothic', sans-serif; background: #f4f6f9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+    .container { width: 100%; max-width: 420px; }
+    h2 { text-align: center; color: #222; margin-bottom: 16px; }
+    select { width: 100%; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid #ccc; margin-bottom: 12px; background: #fff; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 36px 20px; text-align: center; min-height: 150px; display: flex; flex-direction: column; justify-content: center; cursor: pointer; user-select: none; margin-bottom: 14px; }
+    .prompt { font-size: 28px; font-weight: bold; color: #1a73e8; margin-bottom: 12px; word-break: keep-all; }
+    .answer { font-size: 21px; color: #333; display: none; margin-top: 6px; }
+    .hint { font-size: 13px; color: #888; margin-top: 10px; }
+    .mic-btn { width: 100%; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; background: #0f9d58; color: #fff; margin-bottom: 12px; }
+    .mic-btn.listening { background: #d93025; }
+    .result-box { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 14px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: none; }
+    .result-verdict { font-size: 20px; font-weight: bold; margin-bottom: 6px; }
+    .ok { color: #0f9d58; }
+    .no { color: #d93025; }
+    .result-detail { font-size: 14px; color: #555; line-height: 1.5; }
+    .controls { display: flex; gap: 10px; }
+    button.nav-btn { flex: 1; padding: 14px; font-size: 16px; font-weight: bold; border: none; border-radius: 10px; cursor: pointer; background: #1a73e8; color: #fff; }
+    button.secondary { background: #e0e4e8; color: #333; }
+    .counter { text-align: center; margin-top: 12px; font-size: 14px; color: #666; }
+    .status-msg { text-align: center; color: #666; font-size: 14px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>📖 내 단어 암기장</h2>
+    <div class="status-msg" id="statusMsg">단어 목록을 불러오는 중입니다...</div>
+
+    <select id="studentSelect" onchange="filterWords()" disabled>
+      <option value="">학생 이름을 선택하세요</option>
+    </select>
+
+    <select id="modeSelect" onchange="changeMode()">
+      <option value="en2ko">영어 보고 → 한국어 말하기</option>
+      <option value="ko2en">한국어 보고 → 영어 말하기</option>
+    </select>
+
+    <div id="studyArea" style="display:none;">
+      <div class="card" onclick="toggleAnswer()">
+        <div class="prompt" id="promptText"></div>
+        <div class="answer" id="answerText"></div>
+        <div class="hint" id="hintText">카드를 터치하면 정답이 보입니다</div>
+      </div>
+
+      <button class="mic-btn" id="micBtn" onclick="startListening()">🎤 말해서 채점하기</button>
+
+      <div class="result-box" id="resultBox">
+        <div class="result-verdict" id="resultVerdict"></div>
+        <div class="result-detail" id="resultDetail"></div>
+      </div>
+
+      <div class="controls">
+        <button class="nav-btn secondary" onclick="prevWord()">◀ 이전</button>
+        <button class="nav-btn" onclick="nextWord()">다음 ▶</button>
+      </div>
+      <div class="counter" id="counterText"></div>
+    </div>
+  </div>
+
+  <script>
+    const SHEET_ID = '1hbxoxajdJ3RoQM7iSuG59qmkNJU46D0BEa7C8OiXwFs';
+
+    let allData = [];
+    let currentList = [];
+    let currentIndex = 0;
+    let recognition = null;
+
+    window.addEventListener('DOMContentLoaded', loadSheetData);
+
+    function loadSheetData() {
+      const statusEl = document.getElementById('statusMsg');
+      const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/gviz/tq?tqx=out:json`;
+
+      fetch(url)
+        .then(res => res.text())
+        .then(rawText => {
+          const jsonStr = rawText.replace(/^[^(]+\(/, '').replace(/\);?\s*$/, '');
+          const parsed = JSON.parse(jsonStr);
+          const rows = (parsed.table && parsed.table.rows) ? parsed.table.rows : [];
+
+          allData = rows
+            .map(r => {
+              const c = r.c || [];
+              return {
+                student: c[0] && c[0].v != null ? String(c[0].v).trim() : '',
+                word: c[1] && c[1].v != null ? String(c[1].v).trim() : '',
+                meaning: c[2] && c[2].v != null ? String(c[2].v).trim() : ''
+              };
+            })
+            .filter(item =>
+              item.student &&
+              item.word &&
+              item.meaning &&
+              item.student !== '학생이름'
+            );
+
+          const students = [...new Set(allData.map(item => item.student))];
+          const select = document.getElementById('studentSelect');
+          students.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            select.appendChild(opt);
+          });
+
+          select.disabled = false;
+          statusEl.textContent = allData.length > 0
+            ? `총 ${allData.length}개 단어가 준비되었습니다.`
+            : '시트에 표시할 데이터가 없습니다.';
+        })
+        .catch(() => {
+          statusEl.textContent = '시트를 불러오지 못했습니다. 스프레드시트 공유 설정(링크가 있는 모든 사용자: 뷰어)을 확인해 주세요.';
+        });
+    }
+
+    function filterWords() {
+      const selected = document.getElementById('studentSelect').value;
+      if (!selected) {
+        document.getElementById('studyArea').style.display = 'none';
+        return;
+      }
+      currentList = allData.filter(item => item.student === selected);
+      currentIndex = 0;
+      document.getElementById('studyArea').style.display = 'block';
+      renderCard();
+    }
+
+    function changeMode() {
+      if (currentList.length > 0) {
+        renderCard();
+      }
+    }
+
+    function renderCard() {
+      if (currentList.length === 0) return;
+      stopSpeech();
+      stopRecognition();
+
+      const mode = document.getElementById('modeSelect').value;
+      const item = currentList[currentIndex];
+
+      if (mode === 'en2ko') {
+        document.getElementById('promptText').textContent = item.word;
+        document.getElementById('answerText').textContent = item.meaning;
+      } else {
+        document.getElementById('promptText').textContent = item.meaning;
+        document.getElementById('answerText').textContent = item.word;
+      }
+
+      document.getElementById('answerText').style.display = 'none';
+      document.getElementById('hintText').style.display = 'block';
+      document.getElementById('resultBox').style.display = 'none';
+      document.getElementById('counterText').textContent = (currentIndex + 1) + ' / ' + currentList.length;
+    }
+
+    function toggleAnswer() {
+      const a = document.getElementById('answerText');
+      const h = document.getElementById('hintText');
+      const isHidden = a.style.display === 'none';
+      a.style.display = isHidden ? 'block' : 'none';
+      h.style.display = isHidden ? 'none' : 'block';
+    }
+
+    function normalizeKo(str) {
+      return str.replace(/\s+/g, '').replace(/[.!?~]/g, '').toLowerCase();
+    }
+
+    function normalizeEn(str) {
+      return str.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function checkAnswer(spokenText) {
+      const mode = document.getElementById('modeSelect').value;
+      const item = currentList[currentIndex];
+      let isCorrect = false;
+      let expectedDisplay = '';
+
+      if (mode === 'en2ko') {
+        expectedDisplay = item.meaning;
+        const candidates = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
+        const spokenNorm = normalizeKo(spokenText);
+        isCorrect = candidates.some(ans => ans && spokenNorm.includes(ans));
+      } else {
+        expectedDisplay = item.word;
+        const candidates = item.word.split(/[,/]/).map(s => normalizeEn(s)).filter(Boolean);
+        const spokenNorm = normalizeEn(spokenText);
+        isCorrect = candidates.some(ans => ans && spokenNorm === ans);
+      }
+
+      const verdictText = isCorrect ? '맞았습니다.' : '틀렸습니다.';
+      const box = document.getElementById('resultBox');
+      const verdictEl = document.getElementById('resultVerdict');
+      const detailEl = document.getElementById('resultDetail');
+
+      box.style.display = 'block';
+      verdictEl.textContent = verdictText;
+      verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
+      detailEl.innerHTML = '내 음성: <b>' + escapeHtml(spokenText) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
+
+      speakText(verdictText);
+    }
+
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ko-KR';
+      utter.rate = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function stopSpeech() {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function startListening() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const box = document.getElementById('resultBox');
+      const verdictEl = document.getElementById('resultVerdict');
+      const detailEl = document.getElementById('resultDetail');
+      const btn = document.getElementById('micBtn');
+
+      if (!SpeechRecognition) {
+        box.style.display = 'block';
+        verdictEl.textContent = '음성 인식 미지원';
+        verdictEl.className = 'result-verdict no';
+        detailEl.textContent = '이 브라우저에서는 음성 인식이 지원되지 않습니다. 크롬(Chrome) 앱에서 열어보세요.';
+        return;
+      }
+
+      stopRecognition();
+      stopSpeech();
+
+      const mode = document.getElementById('modeSelect').value;
+      recognition = new SpeechRecognition();
+      recognition.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      btn.classList.add('listening');
+      btn.textContent = '🔴 듣는 중... 말씀하세요';
+
+      recognition.onresult = function(event) {
+        const transcript = event.results[0][0].transcript;
+        checkAnswer(transcript);
+      };
+
+      recognition.onerror = function(event) {
+        box.style.display = 'block';
+        verdictEl.textContent = '음성 인식 실패';
+        verdictEl.className = 'result-verdict no';
+        detailEl.textContent = '크롬(Chrome)에서 열었는지, 마이크 권한을 허용했는지 확인해 주세요. (' + event.error + ')';
+      };
+
+      recognition.onend = function() {
+        btn.classList.remove('listening');
+        btn.textContent = '🎤 말해서 채점하기';
+      };
+
+      recognition.start();
+    }
+
+    function stopRecognition() {
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+        recognition = null;
+      }
+      const btn = document.getElementById('micBtn');
+      if (btn) {
+        btn.classList.remove('listening');
+        btn.textContent = '🎤 말해서 채점하기';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function nextWord() {
+      if (currentIndex < currentList.length - 1) {
+        currentIndex++;
+        renderCard();
+      }
+    }
+
+    function prevWord() {
+      if (currentIndex > 0) {
+        currentIndex--;
+        renderCard();
+      }
+    }
+  </script>
+</body>
+</html>
