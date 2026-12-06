@@ -10,10 +10,15 @@
     .container { width: 100%; max-width: 420px; }
     h2 { text-align: center; color: #222; margin-bottom: 16px; }
     select { width: 100%; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid #ccc; margin-bottom: 12px; background: #fff; }
-    .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 36px 20px; text-align: center; min-height: 150px; display: flex; flex-direction: column; justify-content: center; cursor: pointer; user-select: none; margin-bottom: 14px; }
-    .prompt { font-size: 28px; font-weight: bold; color: #1a73e8; margin-bottom: 12px; word-break: keep-all; }
-    .answer { font-size: 21px; color: #333; display: none; margin-top: 6px; }
-    .hint { font-size: 13px; color: #888; margin-top: 10px; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 28px 20px; text-align: center; min-height: 210px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; margin-bottom: 14px; }
+    .show-ans-btn { padding: 10px 22px; font-size: 17px; font-weight: bold; border: 2px solid #f4b400; border-radius: 10px; background: #fff; color: #222; cursor: pointer; margin-bottom: 14px; }
+    .show-ans-btn:active { background: #fff8e1; }
+    .word-block { width: 100%; margin: 6px 0 14px; }
+    .prompt { font-size: 30px; font-weight: bold; color: #1a73e8; line-height: 1.25; word-break: keep-all; }
+    .ko-pron { font-size: 28px; font-weight: bold; color: #444; margin-top: 6px; line-height: 1.25; display: none; }
+    .answer { font-size: 21px; color: #222; font-weight: bold; background: #f0f4ff; padding: 10px 14px; border-radius: 10px; display: none; margin-bottom: 14px; width: 100%; box-sizing: border-box; }
+    .listen-btn { padding: 11px 24px; font-size: 17px; font-weight: bold; border: 2px solid #0f9d58; border-radius: 10px; background: #fff; color: #222; cursor: pointer; }
+    .listen-btn:active { background: #e6f4ea; }
     .mic-btn { width: 100%; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; background: #0f9d58; color: #fff; margin-bottom: 12px; }
     .mic-btn.listening { background: #d93025; }
     .result-box { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 14px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: none; }
@@ -44,9 +49,16 @@
 
     <div id="studyArea" style="display:none;">
       <div class="card" onclick="toggleAnswer()">
-        <div class="prompt" id="promptText"></div>
+        <button type="button" class="show-ans-btn" id="showAnsBtn" onclick="event.stopPropagation(); toggleAnswer();">정답 보기</button>
+
+        <div class="word-block">
+          <div class="prompt" id="promptText"></div>
+          <div class="ko-pron" id="koPronText"></div>
+        </div>
+
         <div class="answer" id="answerText"></div>
-        <div class="hint" id="hintText">카드를 터치하면 정답이 보입니다</div>
+
+        <button type="button" class="listen-btn" id="listenBtn" onclick="event.stopPropagation(); playWordPronunciation();">발음 듣기</button>
       </div>
 
       <button class="mic-btn" id="micBtn" onclick="startListening()">🎤 말해서 채점하기</button>
@@ -66,6 +78,72 @@
 
   <script>
     const SHEET_ID = '1hbxoxajdJ3RoQM7iSuG59qmkNJU46D0BEa7C8OiXwFs';
+
+    const KO_PRON_DICT = {
+      "morning": "모어닝",
+      "afternoon": "애프터눈",
+      "evening": "이브닝",
+      "night": "나잇",
+      "hello": "헬로우",
+      "hi": "하이",
+      "goodbye": "굿바이",
+      "bye": "바이",
+      "thank": "땡크",
+      "thanks": "땡크스",
+      "please": "플리즈",
+      "sorry": "쏘리",
+      "yes": "예스",
+      "no": "노우",
+      "apple": "애플",
+      "banana": "바나나",
+      "book": "북",
+      "pen": "펜",
+      "pencil": "펜슬",
+      "school": "스쿨",
+      "teacher": "티처",
+      "student": "스튜던트",
+      "friend": "프렌드",
+      "family": "패밀리",
+      "mother": "마더",
+      "father": "파더",
+      "brother": "브라더",
+      "sister": "시스터",
+      "water": "워터",
+      "milk": "밀크",
+      "bread": "브레드",
+      "dog": "도그",
+      "cat": "캣",
+      "bird": "버드",
+      "fish": "피쉬",
+      "tree": "트리",
+      "flower": "플라워",
+      "sun": "썬",
+      "moon": "문",
+      "star": "스타",
+      "happy": "해피",
+      "sad": "새드",
+      "big": "빅",
+      "small": "스몰",
+      "good": "굿",
+      "bad": "배드",
+      "hot": "핫",
+      "cold": "콜드",
+      "go": "고우",
+      "come": "컴",
+      "eat": "잇",
+      "drink": "드링크",
+      "sleep": "슬립",
+      "run": "런",
+      "walk": "워크",
+      "read": "리드",
+      "write": "라이트",
+      "listen": "리슨",
+      "speak": "스피크",
+      "play": "플레이",
+      "study": "스터디",
+      "like": "라이크",
+      "love": "러브"
+    };
 
     let allData = [];
     let currentList = [];
@@ -91,7 +169,8 @@
               return {
                 student: c[0] && c[0].v != null ? String(c[0].v).trim() : '',
                 word: c[1] && c[1].v != null ? String(c[1].v).trim() : '',
-                meaning: c[2] && c[2].v != null ? String(c[2].v).trim() : ''
+                meaning: c[2] && c[2].v != null ? String(c[2].v).trim() : '',
+                koPron: c[3] && c[3].v != null ? String(c[3].v).trim() : ''
               };
             })
             .filter(item =>
@@ -138,6 +217,16 @@
       }
     }
 
+    function getEnglishWord(item) {
+      return item.word;
+    }
+
+    function getKoreanPronunciation(item) {
+      if (item.koPron) return item.koPron;
+      const key = item.word.toLowerCase().trim();
+      return KO_PRON_DICT[key] || '';
+    }
+
     function renderCard() {
       if (currentList.length === 0) return;
       stopSpeech();
@@ -154,18 +243,49 @@
         document.getElementById('answerText').textContent = item.word;
       }
 
+      const koPronEl = document.getElementById('koPronText');
+      koPronEl.textContent = '';
+      koPronEl.style.display = 'none';
+
       document.getElementById('answerText').style.display = 'none';
-      document.getElementById('hintText').style.display = 'block';
+      document.getElementById('showAnsBtn').textContent = '정답 보기';
       document.getElementById('resultBox').style.display = 'none';
       document.getElementById('counterText').textContent = (currentIndex + 1) + ' / ' + currentList.length;
     }
 
     function toggleAnswer() {
       const a = document.getElementById('answerText');
-      const h = document.getElementById('hintText');
+      const btn = document.getElementById('showAnsBtn');
       const isHidden = a.style.display === 'none';
       a.style.display = isHidden ? 'block' : 'none';
-      h.style.display = isHidden ? 'none' : 'block';
+      btn.textContent = isHidden ? '정답 숨기기' : '정답 보기';
+    }
+
+    function playWordPronunciation() {
+      if (currentList.length === 0) return;
+      const item = currentList[currentIndex];
+      const engWord = getEnglishWord(item);
+      const koPron = getKoreanPronunciation(item);
+      const koPronEl = document.getElementById('koPronText');
+
+      if (koPron) {
+        koPronEl.textContent = koPron;
+        koPronEl.style.display = 'block';
+      } else {
+        koPronEl.textContent = '(한글 발음 미등록)';
+        koPronEl.style.display = 'block';
+      }
+
+      speakEnglishSlow(engWord);
+    }
+
+    function speakEnglishSlow(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.75;
+      window.speechSynthesis.speak(utter);
     }
 
     function normalizeKo(str) {
@@ -204,10 +324,10 @@
       verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
       detailEl.innerHTML = '내 음성: <b>' + escapeHtml(spokenText) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
 
-      speakText(verdictText);
+      speakKoreanVerdict(verdictText);
     }
 
-    function speakText(text) {
+    function speakKoreanVerdict(text) {
       if (!('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
