@@ -1,0 +1,8 @@
+{
+  "name": "내 단어 암기장",
+  "short_name": "단어 암기장",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#1a73e8"
+}
