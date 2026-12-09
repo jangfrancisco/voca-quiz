@@ -292,26 +292,180 @@
       return str.replace(/\s+/g, '').replace(/[.!?~]/g, '').toLowerCase();
     }
 
+    /**
+     * 영어 문자열 정규화:
+     * 1. 소문자 변환
+     * 2. 축약형 <-> 풀어쓴 형 통일
+     * 3. 쉼표, 마침표, 물음표, 느낌표, 하이픈, 따옴표 등 모든 문장부호 제거
+     * 4. 연속 공백 정리
+     */
     function normalizeEn(str) {
-      return str.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, ' ').trim();
+      if (!str) return '';
+      let s = String(str).toLowerCase().trim();
+
+      const contractions = [
+        [/\bi['’]m\b/g, 'i am'],
+        [/\bi['’]ll\b/g, 'i will'],
+        [/\bi['’]d\b/g, 'i would'],
+        [/\bi['’]ve\b/g, 'i have'],
+        [/\bit['’]s\b/g, 'it is'],
+        [/\bthat['’]s\b/g, 'that is'],
+        [/\bwhat['’]s\b/g, 'what is'],
+        [/\bhere['’]s\b/g, 'here is'],
+        [/\bthere['’]s\b/g, 'there is'],
+        [/\bhe['’]s\b/g, 'he is'],
+        [/\bshe['’]s\b/g, 'she is'],
+        [/\byou['’]re\b/g, 'you are'],
+        [/\bwe['’]re\b/g, 'we are'],
+        [/\bthey['’]re\b/g, 'they are'],
+        [/\byou['’]ll\b/g, 'you will'],
+        [/\bwe['’]ll\b/g, 'we will'],
+        [/\bthey['’]ll\b/g, 'they will'],
+        [/\bdon['’]t\b/g, 'do not'],
+        [/\bdoesn['’]t\b/g, 'does not'],
+        [/\bdidn['’]t\b/g, 'did not'],
+        [/\bcan['’]t\b/g, 'cannot'],
+        [/\bcouldn['’]t\b/g, 'could not'],
+        [/\bwon['’]t\b/g, 'will not'],
+        [/\bwouldn['’]t\b/g, 'would not'],
+        [/\bhaven['’]t\b/g, 'have not'],
+        [/\bhasn['’]t\b/g, 'has not'],
+        [/\bhadn['’]t\b/g, 'had not'],
+        [/\bisn['’]t\b/g, 'is not'],
+        [/\baren['’]t\b/g, 'are not'],
+        [/\bwasn['’]t\b/g, 'was not'],
+        [/\bweren['’]t\b/g, 'were not'],
+        [/\blet['’]s\b/g, 'let us'],
+        [/\beveryone['’]s\b/g, 'everyone is']
+      ];
+
+      for (const [pattern, replacement] of contractions) {
+        s = s.replace(pattern, replacement);
+      }
+
+      // 알파벳, 숫자, 공백만 남기고 문장부호(쉼표, 마침표, 하이픈, 따옴표, 해시태그 등) 모두 공백으로 치환
+      s = s.replace(/[^a-z0-9\s]/g, ' ');
+      return s.replace(/\s+/g, ' ').trim();
     }
 
-    function checkAnswer(spokenText) {
+    /**
+     * 문자 편집 거리(Levenshtein) 기반 유사도 계산 (0.0 ~ 1.0)
+     */
+    function calculateCharSimilarity(a, b) {
+      if (!a || !b) return 0;
+      if (a === b) return 1;
+      const m = a.length;
+      const n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      const dist = dp[m][n];
+      return 1 - dist / Math.max(m, n);
+    }
+
+    /**
+     * 단어 매칭 + 문자열 유사도 종합 점수 계산 (0.0 ~ 1.0)
+     */
+    function calculateEnglishScore(spokenNorm, answerNorm) {
+      if (!spokenNorm || !answerNorm) return 0;
+      if (spokenNorm === answerNorm) return 1;
+
+      const spokenWords = spokenNorm.split(' ');
+      const answerWords = answerNorm.split(' ');
+
+      const remainingSpoken = [...spokenWords];
+      let matchedCount = 0;
+
+      for (const ansWord of answerWords) {
+        const idx = remainingSpoken.indexOf(ansWord);
+        if (idx !== -1) {
+          matchedCount++;
+          remainingSpoken.splice(idx, 1);
+        }
+      }
+
+      const maxLen = Math.max(spokenWords.length, answerWords.length);
+      const wordRatio = matchedCount / maxLen;
+      const charRatio = calculateCharSimilarity(spokenNorm, answerNorm);
+
+      // 단어 일치율과 전체 철자 유사도 중 더 관대한 점수를 반영
+      return Math.max(wordRatio, charRatio);
+    }
+
+    /**
+     * 영어 정답 후보 추출:
+     * 문장부호(, ? ! .)가 포함된 문장은 쉼표로 쪼개지 않고 문장 전체를 정답으로 유지하고,
+     * 단순 단어/숙어 나열(예: "hello / hi")인 경우에만 슬래시(/) 기준으로 분리
+     */
+    function extractEnglishTargets(rawWord) {
+      const targets = [rawWord];
+      // 대화문 앞 화자 표시(예: "Seriana: Hello...")가 있을 경우 화자 제외 버전도 정답으로 인정
+      if (/^[A-Za-z]+:\s+/.test(rawWord)) {
+        targets.push(rawWord.replace(/^[A-Za-z]+:\s+/, ''));
+      }
+      // 문장 종결 부호가 없는 단순 복수 단어(예: "car / automobile")만 슬래시로 분리
+      if (!/[.!?]/.test(rawWord) && rawWord.includes('/')) {
+        rawWord.split('/').forEach(part => {
+          if (part.trim()) targets.push(part.trim());
+        });
+      }
+      return targets;
+    }
+
+    function checkAnswer(spokenCandidates) {
+      const candidatesList = Array.isArray(spokenCandidates) ? spokenCandidates : [spokenCandidates];
+      const primarySpoken = candidatesList[0] || '';
       const mode = document.getElementById('modeSelect').value;
       const item = currentList[currentIndex];
       let isCorrect = false;
       let expectedDisplay = '';
+      let bestSpokenDisplay = primarySpoken;
 
       if (mode === 'en2ko') {
         expectedDisplay = item.meaning;
-        const candidates = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
-        const spokenNorm = normalizeKo(spokenText);
-        isCorrect = candidates.some(ans => ans && spokenNorm.includes(ans));
+        const answers = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
+        for (const spoken of candidatesList) {
+          const spokenNorm = normalizeKo(spoken);
+          if (answers.some(ans => ans && spokenNorm.includes(ans))) {
+            isCorrect = true;
+            bestSpokenDisplay = spoken;
+            break;
+          }
+        }
       } else {
         expectedDisplay = item.word;
-        const candidates = item.word.split(/[,/]/).map(s => normalizeEn(s)).filter(Boolean);
-        const spokenNorm = normalizeEn(spokenText);
-        isCorrect = candidates.some(ans => ans && spokenNorm === ans);
+        const targetPhrases = extractEnglishTargets(item.word);
+        const PASS_THRESHOLD = 0.80; // 80% 이상 일치하면 정답 인정
+        let bestScore = -1;
+
+        for (const spoken of candidatesList) {
+          const spokenNorm = normalizeEn(spoken);
+          for (const target of targetPhrases) {
+            const targetNorm = normalizeEn(target);
+            const score = calculateEnglishScore(spokenNorm, targetNorm);
+            if (score > bestScore) {
+              bestScore = score;
+              bestSpokenDisplay = spoken;
+            }
+            if (score >= PASS_THRESHOLD) {
+              isCorrect = true;
+              bestSpokenDisplay = spoken;
+              break;
+            }
+          }
+          if (isCorrect) break;
+        }
       }
 
       const verdictText = isCorrect ? '맞았습니다.' : '틀렸습니다.';
@@ -322,7 +476,7 @@
       box.style.display = 'block';
       verdictEl.textContent = verdictText;
       verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
-      detailEl.innerHTML = '내 음성: <b>' + escapeHtml(spokenText) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
+      detailEl.innerHTML = '내 음성: <b>' + escapeHtml(bestSpokenDisplay) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
 
       speakKoreanVerdict(verdictText);
     }
@@ -364,14 +518,18 @@
       recognition = new SpeechRecognition();
       recognition.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
       recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
+      recognition.maxAlternatives = 5;
 
       btn.classList.add('listening');
       btn.textContent = '🔴 듣는 중... 말씀하세요';
 
       recognition.onresult = function(event) {
-        const transcript = event.results[0][0].transcript;
-        checkAnswer(transcript);
+        const result = event.results[0];
+        const candidates = [];
+        for (let i = 0; i < result.length; i++) {
+          candidates.push(result[i].transcript);
+        }
+        checkAnswer(candidates);
       };
 
       recognition.onerror = function(event) {
