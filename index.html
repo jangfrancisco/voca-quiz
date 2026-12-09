@@ -355,7 +355,8 @@
     function phoneticNormalizeEn(str) {
       if (!str) return '';
       return str
-        .replace(/wr/g, 'l')
+.replace(/wr/g, 'l')
+        .replace(/ph/g, 'p')
         .replace(/r/g, 'l')
         .replace(/f/g, 'p')
         .replace(/v/g, 'b')
