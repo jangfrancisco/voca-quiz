@@ -393,7 +393,7 @@
      * 단어 매칭 + 문자열 유사도 종합 점수 계산 (0.0 ~ 1.0)
      */
     function calculateEnglishScore(spokenNorm, answerNorm) {
-      if (!spokenNorm || !answerNorm) return 0;
+if (!spokenNorm || !answerNorm) return 0;
       if (spokenNorm === answerNorm) return 1;
 
       const spokenPhon = phoneticNormalizeEn(spokenNorm);
@@ -418,8 +418,12 @@
       const wordRatio = matchedCount / maxLen;
       const charRatio = calculateCharSimilarity(spokenPhon, answerPhon);
 
-      // 단어 일치율과 전체 철자 유사도 중 더 관대한 점수를 반영
-      return Math.max(wordRatio, charRatio);
+      // 천천히 발음해 한 단어가 두 단어로 쪼개진 경우 대비: 공백 제거 후 문자 유사도
+      const spokenCompact = spokenPhon.replace(/\s+/g, '');
+      const answerCompact = answerPhon.replace(/\s+/g, '');
+      const compactRatio = calculateCharSimilarity(spokenCompact, answerCompact);
+
+      return Math.max(wordRatio, charRatio, compactRatio);
     }
 
     /**
