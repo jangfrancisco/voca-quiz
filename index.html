@@ -469,7 +469,7 @@ function extractEnglishTargets(rawWord) {
       } else {
         expectedDisplay = item.word;
         const targetPhrases = extractEnglishTargets(item.word);
-        const PASS_THRESHOLD = 0.80; // 80% 이상 일치하면 정답 인정
+        const PASS_THRESHOLD = 0.50; // 50% 이상 일치하면 정답 인정
         let bestScore = -1;
 
         for (const spoken of candidatesList) {
