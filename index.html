@@ -349,6 +349,20 @@
     }
 
     /**
+     * 한국어 화자 발음 오차 관용도 반영용 음소 정규화:
+     * L과 R을 동일 음소로 취급하고, 자주 혼동되는 자음 오차를 흡수
+     */
+    function phoneticNormalizeEn(str) {
+      if (!str) return '';
+      return str
+        .replace(/wr/g, 'l')
+        .replace(/r/g, 'l')
+        .replace(/f/g, 'p')
+        .replace(/v/g, 'b')
+        .replace(/z/g, 'j');
+    }
+
+    /**
      * 문자 편집 거리(Levenshtein) 기반 유사도 계산 (0.0 ~ 1.0)
      */
     function calculateCharSimilarity(a, b) {
@@ -381,8 +395,12 @@
       if (!spokenNorm || !answerNorm) return 0;
       if (spokenNorm === answerNorm) return 1;
 
-      const spokenWords = spokenNorm.split(' ');
-      const answerWords = answerNorm.split(' ');
+      const spokenPhon = phoneticNormalizeEn(spokenNorm);
+      const answerPhon = phoneticNormalizeEn(answerNorm);
+      if (spokenPhon === answerPhon) return 1;
+
+      const spokenWords = spokenPhon.split(' ');
+      const answerWords = answerPhon.split(' ');
 
       const remainingSpoken = [...spokenWords];
       let matchedCount = 0;
@@ -397,7 +415,7 @@
 
       const maxLen = Math.max(spokenWords.length, answerWords.length);
       const wordRatio = matchedCount / maxLen;
-      const charRatio = calculateCharSimilarity(spokenNorm, answerNorm);
+      const charRatio = calculateCharSimilarity(spokenPhon, answerPhon);
 
       // 단어 일치율과 전체 철자 유사도 중 더 관대한 점수를 반영
       return Math.max(wordRatio, charRatio);
@@ -414,172 +432,4 @@
       if (/^[A-Za-z]+:\s+/.test(rawWord)) {
         targets.push(rawWord.replace(/^[A-Za-z]+:\s+/, ''));
       }
-      // 문장 종결 부호가 없는 단순 복수 단어(예: "car / automobile")만 슬래시로 분리
-      if (!/[.!?]/.test(rawWord) && rawWord.includes('/')) {
-        rawWord.split('/').forEach(part => {
-          if (part.trim()) targets.push(part.trim());
-        });
-      }
-      return targets;
-    }
-
-    function checkAnswer(spokenCandidates) {
-      const candidatesList = Array.isArray(spokenCandidates) ? spokenCandidates : [spokenCandidates];
-      const primarySpoken = candidatesList[0] || '';
-      const mode = document.getElementById('modeSelect').value;
-      const item = currentList[currentIndex];
-      let isCorrect = false;
-      let expectedDisplay = '';
-      let bestSpokenDisplay = primarySpoken;
-
-      if (mode === 'en2ko') {
-        expectedDisplay = item.meaning;
-        const answers = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
-        for (const spoken of candidatesList) {
-          const spokenNorm = normalizeKo(spoken);
-          if (answers.some(ans => ans && spokenNorm.includes(ans))) {
-            isCorrect = true;
-            bestSpokenDisplay = spoken;
-            break;
-          }
-        }
-      } else {
-        expectedDisplay = item.word;
-        const targetPhrases = extractEnglishTargets(item.word);
-        const PASS_THRESHOLD = 0.80; // 80% 이상 일치하면 정답 인정
-        let bestScore = -1;
-
-        for (const spoken of candidatesList) {
-          const spokenNorm = normalizeEn(spoken);
-          for (const target of targetPhrases) {
-            const targetNorm = normalizeEn(target);
-            const score = calculateEnglishScore(spokenNorm, targetNorm);
-            if (score > bestScore) {
-              bestScore = score;
-              bestSpokenDisplay = spoken;
-            }
-            if (score >= PASS_THRESHOLD) {
-              isCorrect = true;
-              bestSpokenDisplay = spoken;
-              break;
-            }
-          }
-          if (isCorrect) break;
-        }
-      }
-
-      const verdictText = isCorrect ? '맞았습니다.' : '틀렸습니다.';
-      const box = document.getElementById('resultBox');
-      const verdictEl = document.getElementById('resultVerdict');
-      const detailEl = document.getElementById('resultDetail');
-
-      box.style.display = 'block';
-      verdictEl.textContent = verdictText;
-      verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
-      detailEl.innerHTML = '내 음성: <b>' + escapeHtml(bestSpokenDisplay) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
-
-      speakKoreanVerdict(verdictText);
-    }
-
-    function speakKoreanVerdict(text) {
-      if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'ko-KR';
-      utter.rate = 1.0;
-      window.speechSynthesis.speak(utter);
-    }
-
-    function stopSpeech() {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    }
-
-    function startListening() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const box = document.getElementById('resultBox');
-      const verdictEl = document.getElementById('resultVerdict');
-      const detailEl = document.getElementById('resultDetail');
-      const btn = document.getElementById('micBtn');
-
-      if (!SpeechRecognition) {
-        box.style.display = 'block';
-        verdictEl.textContent = '음성 인식 미지원';
-        verdictEl.className = 'result-verdict no';
-        detailEl.textContent = '이 브라우저에서는 음성 인식이 지원되지 않습니다. 크롬(Chrome) 앱에서 열어보세요.';
-        return;
-      }
-
-      stopRecognition();
-      stopSpeech();
-
-      const mode = document.getElementById('modeSelect').value;
-      recognition = new SpeechRecognition();
-      recognition.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 5;
-
-      btn.classList.add('listening');
-      btn.textContent = '🔴 듣는 중... 말씀하세요';
-
-      recognition.onresult = function(event) {
-        const result = event.results[0];
-        const candidates = [];
-        for (let i = 0; i < result.length; i++) {
-          candidates.push(result[i].transcript);
-        }
-        checkAnswer(candidates);
-      };
-
-      recognition.onerror = function(event) {
-        box.style.display = 'block';
-        verdictEl.textContent = '음성 인식 실패';
-        verdictEl.className = 'result-verdict no';
-        detailEl.textContent = '크롬(Chrome)에서 열었는지, 마이크 권한을 허용했는지 확인해 주세요. (' + event.error + ')';
-      };
-
-      recognition.onend = function() {
-        btn.classList.remove('listening');
-        btn.textContent = '🎤 말해서 채점하기';
-      };
-
-      recognition.start();
-    }
-
-    function stopRecognition() {
-      if (recognition) {
-        try { recognition.stop(); } catch (e) {}
-        recognition = null;
-      }
-      const btn = document.getElementById('micBtn');
-      if (btn) {
-        btn.classList.remove('listening');
-        btn.textContent = '🎤 말해서 채점하기';
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function nextWord() {
-      if (currentIndex < currentList.length - 1) {
-        currentIndex++;
-        renderCard();
-      }
-    }
-
-    function prevWord() {
-      if (currentIndex > 0) {
-        currentIndex--;
-        renderCard();
-      }
-    }
-  </script>
-</body>
-</html>
+      // 문장 종결 부호가 없는 단순 복수 단어(예:
