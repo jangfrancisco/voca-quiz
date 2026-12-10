@@ -550,16 +550,45 @@ function extractEnglishTargets(rawWord) {
       stopRecognition();
       stopSpeech();
 
-      const mode = document.getElementById('modeSelect').value;
-      recognition = new SpeechRecognition();
-      recognition.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 5;
+    const mode = document.getElementById('modeSelect').value;
+    const item = filteredData[currentIndex];
+    const targetText = item ? ((mode === 'en2ko') ? item.meaning : item.word) : '';
 
-      btn.classList.add('listening');
-      btn.textContent = '🔴 듣는 중... 말씀하세요';
+    // 표제어 길이에 따른 최대 대기 시간 (최소 4,000ms ~ 최대 12,000ms)
+    const wordCount = targetText.trim() ? targetText.trim().split(/\s+/).length : 1;
+    const charCount = targetText.trim().length;
+    const maxListenMs = Math.min(
+      12000,
+      Math.max(4000, 4000 + (wordCount - 1) * 700 + Math.floor(charCount / 12) * 500)
+    );
 
-      recognition.onresult = function(event) {
+    let finished = false;
+    let shouldContinue = true;
+    const deadline = Date.now() + maxListenMs;
+
+    const listenTimer = setTimeout(() => {
+      shouldContinue = false;
+      stopRecognition();
+    }, maxListenMs);
+
+    function finishOnce() {
+      if (finished) return;
+      finished = true;
+      shouldContinue = false;
+      clearTimeout(listenTimer);
+    }
+
+    function launchRecognition() {
+      if (!shouldContinue || finished) return;
+
+      const rec = new SpeechRecognition();
+      recognition = rec;
+      rec.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 5;
+
+      rec.onresult = function(event) {
+        finishOnce();
         const result = event.results[0];
         const candidates = [];
         for (let i = 0; i < result.length; i++) {
@@ -568,20 +597,43 @@ function extractEnglishTargets(rawWord) {
         checkAnswer(candidates);
       };
 
-      recognition.onerror = function(event) {
+      rec.onerror = function(event) {
+        if (event.error === 'no-speech' && Date.now() < deadline && shouldContinue && !finished) {
+          return;
+        }
+        finishOnce();
         box.style.display = 'block';
         verdictEl.textContent = '음성 인식 실패';
         verdictEl.className = 'result-verdict no';
         detailEl.textContent = '크롬(Chrome)에서 열었는지, 마이크 권한을 허용했는지 확인해 주세요. (' + event.error + ')';
       };
 
-      recognition.onend = function() {
+      rec.onend = function() {
+        if (shouldContinue && !finished && Date.now() < deadline - 300) {
+          setTimeout(() => {
+            if (shouldContinue && !finished && Date.now() < deadline) {
+              launchRecognition();
+            }
+          }, 120);
+          return;
+        }
+        finishOnce();
         btn.classList.remove('listening');
         btn.textContent = '🎤 말해서 채점하기';
       };
 
-      recognition.start();
+      try {
+        rec.start();
+      } catch (e) {
+        finishOnce();
+        btn.classList.remove('listening');
+        btn.textContent = '🎤 말해서 채점하기';
+      }
     }
+
+    btn.classList.add('listening');
+    btn.textContent = '🔴 듣는 중... 말씀하세요';
+    launchRecognition(); 
 
     function stopRecognition() {
       if (recognition) {
