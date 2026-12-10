@@ -459,63 +459,66 @@ function extractEnglishTargets(rawWord) {
       return targets;
     }
 
-    function checkAnswer(spokenCandidates) {
-      const candidatesList = Array.isArray(spokenCandidates) ? spokenCandidates : [spokenCandidates];
-      const primarySpoken = candidatesList[0] || '';
-      const mode = document.getElementById('modeSelect').value;
-      const item = currentList[currentIndex];
-      let isCorrect = false;
-      let expectedDisplay = '';
-      let bestSpokenDisplay = primarySpoken;
+ function checkAnswer(spokenCandidates) {
+  const candidatesList = Array.isArray(spokenCandidates) ? spokenCandidates : [spokenCandidates];
+  const primarySpoken = candidatesList[0] || '';
+  const mode = document.getElementById('modeSelect').value;
+  const item = currentList[currentIndex];
+  let isCorrect = false;
+  let expectedDisplay = '';
+  let bestSpokenDisplay = primarySpoken;
 
-      if (mode === 'en2ko') {
-        expectedDisplay = item.meaning;
-        const answers = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
-        for (const spoken of candidatesList) {
-          const spokenNorm = normalizeKo(spoken);
-          if (answers.some(ans => ans && spokenNorm.includes(ans))) {
-            isCorrect = true;
-            bestSpokenDisplay = spoken;
-            break;
-          }
+  if (mode === 'en2ko') {
+    expectedDisplay = item.meaning;
+    const answers = item.meaning.split(/[,/·]/).map(s => normalizeKo(s)).filter(Boolean);
+    for (const spoken of candidatesList) {
+      const spokenNorm = normalizeKo(spoken);
+      if (answers.some(ans => ans && spokenNorm.includes(ans))) {
+        isCorrect = true;
+        bestSpokenDisplay = spoken;
+        break;
+      }
+    }
+  } else {
+    expectedDisplay = item.word;
+    const targetPhrases = extractEnglishTargets(item.word);
+    const PASS_THRESHOLD = 0.70; // 70% 이상 일치하면 정답 인정
+    let bestScore = -1;
+
+    for (const spoken of candidatesList) {
+      const spokenNorm = normalizeEn(spoken);
+      for (const target of targetPhrases) {
+        const targetNorm = normalizeEn(target);
+        const baseScore = calculateEnglishScore(spokenNorm, targetNorm);
+        const rlScore = calculateEnglishScore(relaxRL(spokenNorm), relaxRL(targetNorm));
+        const score = baseScore >= 0.45 ? Math.max(baseScore, rlScore) : baseScore;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestSpokenDisplay = spoken;
         }
-      } else {
-        expectedDisplay = item.word;
-        const targetPhrases = extractEnglishTargets(item.word);
-        const PASS_THRESHOLD = 0.70; // 70% 이상 일치하면 정답 인정
-        let bestScore = -1;
-
-        for (const spoken of candidatesList) {
-          const spokenNorm = normalizeEn(spoken);
-          for (const target of targetPhrases) {
-            const targetNorm = normalizeEn(target);
-            const score = calculateEnglishScore(spokenNorm, targetNorm);
-            if (score > bestScore) {
-              bestScore = score;
-              bestSpokenDisplay = spoken;
-            }
-            if (score >= PASS_THRESHOLD) {
-              isCorrect = true;
-              bestSpokenDisplay = spoken;
-              break;
-            }
-          }
-          if (isCorrect) break;
+        if (score >= PASS_THRESHOLD) {
+          isCorrect = true;
+          bestSpokenDisplay = spoken;
+          break;
         }
       }
-
-      const verdictText = isCorrect ? '맞았습니다.' : '틀렸습니다.';
-      const box = document.getElementById('resultBox');
-      const verdictEl = document.getElementById('resultVerdict');
-      const detailEl = document.getElementById('resultDetail');
-
-      box.style.display = 'block';
-      verdictEl.textContent = verdictText;
-      verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
-      detailEl.innerHTML = '내 음성: <b>' + escapeHtml(bestSpokenDisplay) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
-
-      speakKoreanVerdict(verdictText);
+      if (isCorrect) break;
     }
+  }
+
+  const verdictText = isCorrect ? '맞았습니다.' : '틀렸습니다.';
+  const box = document.getElementById('resultBox');
+  const verdictEl = document.getElementById('resultVerdict');
+  const detailEl = document.getElementById('resultDetail');
+
+  box.style.display = 'block';
+  verdictEl.textContent = verdictText;
+  verdictEl.className = 'result-verdict ' + (isCorrect ? 'ok' : 'no');
+  detailEl.innerHTML = '내 음성: <b>' + escapeHtml(bestSpokenDisplay) + '</b><br>정답: <b>' + escapeHtml(expectedDisplay) + '</b>';
+
+  speakKoreanVerdict(verdictText);
+} 
 
     function speakKoreanVerdict(text) {
       if (!('speechSynthesis' in window)) return;
