@@ -551,8 +551,11 @@ function extractEnglishTargets(rawWord) {
       stopSpeech();
 
     const mode = document.getElementById('modeSelect').value;
-    const item = filteredData[currentIndex];
-    const targetText = item ? ((mode === 'en2ko') ? item.meaning : item.word) : '';
+const promptEl = document.querySelector('.prompt');
+    const answerEl = document.querySelector('.answer');
+    const targetText = (mode === 'en2ko')
+      ? (answerEl ? answerEl.textContent : '')
+      : (promptEl ? promptEl.textContent : '');
 
     // 표제어 길이에 따른 최대 대기 시간 (최소 4,000ms ~ 최대 12,000ms)
     const wordCount = targetText.trim() ? targetText.trim().split(/\s+/).length : 1;
