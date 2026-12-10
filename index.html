@@ -400,30 +400,49 @@ if (!spokenNorm || !answerNorm) return 0;
       const answerPhon = phoneticNormalizeEn(answerNorm);
       if (spokenPhon === answerPhon) return 1;
 
-      const spokenWords = spokenPhon.split(' ');
-      const answerWords = answerPhon.split(' ');
+      // 1) 원래 철자 기준 단어/문자 유사도
+      const origSpokenWords = spokenNorm.split(' ');
+      const origAnswerWords = answerNorm.split(' ');
+      const origRemaining = [...origSpokenWords];
+      let origMatched = 0;
 
-      const remainingSpoken = [...spokenWords];
-      let matchedCount = 0;
-
-      for (const ansWord of answerWords) {
-        const idx = remainingSpoken.indexOf(ansWord);
+      for (const ansWord of origAnswerWords) {
+        const idx = origRemaining.indexOf(ansWord);
         if (idx !== -1) {
-          matchedCount++;
-          remainingSpoken.splice(idx, 1);
+          origMatched++;
+          origRemaining.splice(idx, 1);
         }
       }
 
-      const maxLen = Math.max(spokenWords.length, answerWords.length);
-      const wordRatio = matchedCount / maxLen;
-      const charRatio = calculateCharSimilarity(spokenPhon, answerPhon);
+      const origMaxLen = Math.max(origSpokenWords.length, origAnswerWords.length);
+      const origWordRatio = origMatched / origMaxLen;
+      const origCharRatio = calculateCharSimilarity(spokenNorm, answerNorm);
 
-      // 천천히 발음해 한 단어가 두 단어로 쪼개진 경우 대비: 공백 제거 후 문자 유사도
-      const spokenCompact = spokenPhon.replace(/\s+/g, '');
-      const answerCompact = answerPhon.replace(/\s+/g, '');
-      const compactRatio = calculateCharSimilarity(spokenCompact, answerCompact);
+      // 2) L/R, F/P, V/B, Z/J 음소 정규화 기준 단어/문자 유사도
+      const phonSpokenWords = spokenPhon.split(' ');
+      const phonAnswerWords = answerPhon.split(' ');
+      const phonRemaining = [...phonSpokenWords];
+      let phonMatched = 0;
 
-      return Math.max(wordRatio, charRatio, compactRatio);
+      for (const ansWord of phonAnswerWords) {
+        const idx = phonRemaining.indexOf(ansWord);
+        if (idx !== -1) {
+          phonMatched++;
+          phonRemaining.splice(idx, 1);
+        }
+      }
+
+      const phonMaxLen = Math.max(phonSpokenWords.length, phonAnswerWords.length);
+      const phonWordRatio = phonMatched / phonMaxLen;
+      const phonCharRatio = calculateCharSimilarity(spokenPhon, answerPhon);
+
+      // 음소 정규화로 새로 얻어진 점수 상승분만 제한적으로 반영 (엉뚱한 단어 과대평가 방지)
+      const phonBoost = Math.max(
+        0,
+        Math.max(phonWordRatio, phonCharRatio) - Math.max(origWordRatio, origCharRatio)
+      );
+
+      return Math.min(1, Math.max(origWordRatio, origCharRatio) + phonBoost);
     }
 
     /**
@@ -469,7 +488,7 @@ function extractEnglishTargets(rawWord) {
       } else {
         expectedDisplay = item.word;
         const targetPhrases = extractEnglishTargets(item.word);
-        const PASS_THRESHOLD = 0.50; // 50% 이상 일치하면 정답 인정
+        const PASS_THRESHOLD = 0.80; // 80% 이상 일치하면 정답 인정
         let bestScore = -1;
 
         for (const spoken of candidatesList) {
