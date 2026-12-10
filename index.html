@@ -587,23 +587,84 @@ const promptEl = document.querySelector('.prompt');
       const rec = new SpeechRecognition();
       recognition = rec;
       rec.lang = (mode === 'en2ko') ? 'ko-KR' : 'en-US';
-      rec.interimResults = false;
+    rec.interimResults = true;
       rec.maxAlternatives = 5;
 
-      rec.onresult = function(event) {
-        finishOnce();
-        const result = event.results[0];
-        const candidates = [];
-        for (let i = 0; i < result.length; i++) {
-          candidates.push(result[i].transcript);
+      let silenceTimer = null;
+      let latestTranscript = '';
+      let latestCandidates = [];
+
+      function clearSilenceTimer() {
+        if (silenceTimer) {
+          clearTimeout(silenceTimer);
+          silenceTimer = null;
         }
+      }
+
+      function finalizeSpeech(candidates) {
+        if (finished) return;
+        clearSilenceTimer();
+        finishOnce();
+        stopRecognition();
         checkAnswer(candidates);
+      }
+
+      rec.onresult = function(event) {
+        if (finished) return;
+
+        let interimText = '';
+        let finalText = '';
+        const candidateSet = new Set();
+
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          for (let j = 0; j < res.length; j++) {
+            const t = (res[j].transcript || '').trim();
+            if (t) candidateSet.add(t);
+          }
+          if (res.isFinal) {
+            finalText += (res[0].transcript || '').trim() + ' ';
+          } else {
+            interimText += (res[0].transcript || '').trim() + ' ';
+          }
+        }
+
+        const combined = (finalText + ' ' + interimText).replace(/\s+/g, ' ').trim();
+        if (combined) {
+          latestTranscript = combined;
+          latestCandidates = Array.from(candidateSet);
+          if (!latestCandidates.includes(latestTranscript)) {
+            latestCandidates.unshift(latestTranscript);
+          }
+        }
+
+        clearSilenceTimer();
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) {
+          if (latestCandidates.length > 0) {
+            finalizeSpeech(latestCandidates);
+          }
+          return;
+        }
+
+        // 중간 발화나 구절이 들어올 때마다 약 2.8초(2,800ms) 동안 더 기다림
+        const waitMs = Math.min(2800, remainingMs);
+        silenceTimer = setTimeout(() => {
+          if (!finished && latestCandidates.length > 0) {
+            finalizeSpeech(latestCandidates);
+          }
+        }, waitMs);
       };
 
       rec.onerror = function(event) {
         if (event.error === 'no-speech' && Date.now() < deadline && shouldContinue && !finished) {
           return;
         }
+        if (latestCandidates.length > 0 && Date.now() < deadline) {
+          finalizeSpeech(latestCandidates);
+          return;
+        }
+        clearSilenceTimer();
         finishOnce();
         box.style.display = 'block';
         verdictEl.textContent = '음성 인식 실패';
@@ -612,12 +673,22 @@ const promptEl = document.querySelector('.prompt');
       };
 
       rec.onend = function() {
-        if (shouldContinue && !finished && Date.now() < deadline - 300) {
+        if (finished) {
+          clearSilenceTimer();
+          return;
+        }
+        if (shouldContinue && Date.now() < deadline - 300) {
           setTimeout(() => {
             if (shouldContinue && !finished && Date.now() < deadline) {
               launchRecognition();
             }
           }, 120);
+          return;
+        }
+        clearSilenceTimer();
+        if (latestCandidates.length > 0) {
+          finishOnce();
+          checkAnswer(latestCandidates);
           return;
         }
         finishOnce();
