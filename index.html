@@ -653,8 +653,8 @@ const promptEl = document.querySelector('.prompt');
           return;
         }
 
-        // 중간 발화나 구절이 들어올 때마다 약 1.5초(1,500ms) 동안 더 기다림
-        const waitMs = Math.min(1500, remainingMs);
+        // 중간 발화나 구절이 들어올 때마다 약 0.9초(900ms) 동안 더 기다림
+        const waitMs = Math.min(900, remainingMs);
         silenceTimer = setTimeout(() => {
           if (!finished && latestCandidates.length > 0) {
             finalizeSpeech(latestCandidates);
