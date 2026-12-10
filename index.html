@@ -569,9 +569,15 @@ const promptEl = document.querySelector('.prompt');
     let shouldContinue = true;
     const deadline = Date.now() + maxListenMs;
 
-    const listenTimer = setTimeout(() => {
+ const listenTimer = setTimeout(() => {
       shouldContinue = false;
-      stopRecognition();
+      if (typeof latestCandidates !== 'undefined' && latestCandidates.length > 0 && !finished) {
+        finishOnce();
+        stopRecognition();
+        checkAnswer(latestCandidates);
+      } else {
+        stopRecognition();
+      }
     }, maxListenMs);
 
     function finishOnce() {
