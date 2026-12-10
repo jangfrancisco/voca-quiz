@@ -151,8 +151,7 @@ body { font-family: 'Malgun Gothic', sans-serif; background: #f4f6f9; margin: 0;
     window.addEventListener('DOMContentLoaded', loadSheetData);
 
     function loadSheetData() {
-      const statusEl = document.getElementById('statusMsg');
-      const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/gviz/tq?tqx=out:json`;
+const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/gviz/tq?tqx=out:json`;
 
       fetch(url)
         .then(res => res.text())
@@ -188,12 +187,9 @@ body { font-family: 'Malgun Gothic', sans-serif; background: #f4f6f9; margin: 0;
           });
 
           select.disabled = false;
-          statusEl.textContent = allData.length > 0
-            ? `총 ${allData.length}개 단어가 준비되었습니다.`
-            : '시트에 표시할 데이터가 없습니다.';
         })
         .catch(() => {
-          statusEl.textContent = '시트를 불러오지 못했습니다. 스프레드시트 공유 설정(링크가 있는 모든 사용자: 뷰어)을 확인해 주세요.';
+          alert('시트를 불러오지 못했습니다. 스프레드시트 공유 설정(링크가 있는 모든 사용자: 뷰어)을 확인해 주세요.');
         });
     }
 
