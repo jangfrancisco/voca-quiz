@@ -458,7 +458,9 @@ function extractEnglishTargets(rawWord) {
       }
       return targets;
     }
-
+function relaxRL(str) {
+  return String(str || '').replace(/[rl]/g, 'l');
+}
  function checkAnswer(spokenCandidates) {
   const candidatesList = Array.isArray(spokenCandidates) ? spokenCandidates : [spokenCandidates];
   const primarySpoken = candidatesList[0] || '';
